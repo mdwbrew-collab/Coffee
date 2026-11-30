@@ -95,6 +95,12 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
       <div class="row"><input id="proxyurl" type="text" inputmode="url" placeholder="https://your-worker.workers.dev" aria-label="Helper address"><button id="proxysave" type="button" class="ghost">Save</button></div>
       <p class="note" id="proxymsg" style="margin-top:6px"></p>
     </details>
+    <details id="logger">
+      <summary class="note" style="cursor:pointer">Google Doc log (optional)</summary>
+      <p class="note" style="margin:8px 0">Adds one line to your Google Doc each time a scan gives you a brew card. Setup steps are in the repo's README. Paste the web app address here.</p>
+      <div class="row"><input id="logurl" type="text" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" aria-label="Google Doc log address"><button id="logsave" type="button" class="ghost">Save</button><button id="logtest" type="button" class="ghost">Send test line</button></div>
+      <p class="note" id="logmsg" style="margin-top:6px"></p>
+    </details>
     <div class="row"><button id="pastego" type="button">Paste and extract</button></div>
     <div class="row">
       <input id="inname" type="text" placeholder="Coffee name" aria-label="Coffee name">
@@ -129,6 +135,22 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     if(!(rec.dose_g>0&&rec.water_g>0&&dose>0))return null;
     var ratio=rec.water_g/rec.dose_g,r1=Math.round(ratio*10)/10;
     return {ratio:"1:"+(r1%1===0?r1.toFixed(0):r1.toFixed(1)),water:Math.round(dose*ratio)}}
+  function getLogUrl(){var v="";try{v=localStorage.getItem("bagscan.log")||""}catch(e){}return /^https:\/\/script\.google\.com\//i.test(v.trim())?v.trim():""}
+  var lastLogged="";
+  function stamp(){var t=new Date(),z=function(n){return String(n).padStart(2,"0")};return t.getFullYear()+"-"+z(t.getMonth()+1)+"-"+z(t.getDate())+" "+z(t.getHours())+":"+z(t.getMinutes())}
+  function logLine(d,url){
+    var rec=d.recipe||{},dose=getDose(),sc=scaled(d,dose),bits=[];
+    bits.push(stamp(),d.name||"Unnamed coffee",d.roaster||"");
+    bits.push([d.origin,d.process,d.altitude,d.roast_level].filter(Boolean).join(", "));
+    var r=[rec.method,sc?dose+" g : "+sc.water+" g ("+sc.ratio+")":"",rec.temp,rec.time].filter(Boolean).join(" ");
+    bits.push(r);
+    if(rec.grind)bits.push("grind "+rec.grind+(rec.encore?" (Encore "+rec.encore+")":""));
+    if(url)bits.push(url);
+    return bits.filter(function(x){return x!==""}).join(" | ")}
+  function sendLog(line,cb){
+    var u=getLogUrl();if(!u){cb&&cb(false);return}
+    fetch(u,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({line:line})})
+      .then(function(){cb&&cb(true)}).catch(function(){cb&&cb(false)})}
   function clearCard(){var c=$("card");c.textContent="";var p=document.createElement("p");p.className="note";p.style.padding="16px";
     p.textContent="Scan a bag to start. The brew card appears here.";c.appendChild(p)}
 
@@ -290,6 +312,14 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
       $("exerr").hidden=false;
     }).then(function(){btn.disabled=false})}
   $("qrfetch").onclick=function(){loadPage(false)};
+  $("logurl").value=getLogUrl();
+  $("logsave").onclick=function(){
+    var v=$("logurl").value.trim();
+    if(v&&!/^https:\/\/script\.google\.com\//i.test(v)){$("logmsg").textContent="The address should start with https://script.google.com/";return}
+    try{localStorage.setItem("bagscan.log",v);$("logmsg").textContent=v?"Saved. Each new card will add a line.":"Cleared."}catch(e){$("logmsg").textContent="Could not save in this browser."}};
+  $("logtest").onclick=function(){
+    if(!getLogUrl()){$("logmsg").textContent="Save the address first.";return}
+    sendLog(stamp()+" | Test line from Bag Scan Brew Card",function(ok){$("logmsg").textContent=ok?"Sent. Open your doc to confirm the line is there. This page cannot see Google's reply.":"Could not send. Check the address."})};
   $("proxyurl").value=getProxy();
   $("proxysave").onclick=function(){
     var v=$("proxyurl").value.trim();
@@ -402,6 +432,10 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     showCard(d,false);
     var found=FIELDS.filter(function(f){return d[f[0]]}).length+RECIPE.filter(function(f){return d.recipe[f[0]]}).length;
     if(!found){$("exerr").textContent="Nothing matched. The page may not label its details. Try pasting just the product description.";$("exerr").hidden=false}
+    if(found&&getLogUrl()){
+      var url=$("qrurl").textContent||"",key=(d.name||"")+"|"+url+"|"+t.length;
+      if(key!==lastLogged){lastLogged=key;
+        sendLog(logLine(d,url),function(ok){$("status").textContent=ok?"Sent to your Google Doc.":"Could not reach the Google Doc log."})}}
     $("card").scrollIntoView({behavior:"smooth",block:"start"})}
 
   showCard(EXAMPLE,true);
