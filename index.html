@@ -85,6 +85,12 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
   <section class="step" aria-labelledby="s2">
     <div><span class="label">Step 2</span><h2 id="s2">Bring the page text</h2></div>
     <p class="note">Most roaster sites block loading from another page. If it does not load by itself, open the page, select all, copy, then tap "Paste and extract".</p>
+    <details id="helper">
+      <summary class="note" style="cursor:pointer">Auto-load helper (optional)</summary>
+      <p class="note" style="margin:8px 0">A free Cloudflare Worker can load roaster pages for you, so a scan fills in the card with no copying. Setup steps are in the repo's README. Paste the Worker address here.</p>
+      <div class="row"><input id="proxyurl" type="text" inputmode="url" placeholder="https://your-worker.workers.dev" aria-label="Helper address"><button id="proxysave" type="button" class="ghost">Save</button></div>
+      <p class="note" id="proxymsg" style="margin-top:6px"></p>
+    </details>
     <div class="row"><button id="pastego" type="button">Paste and extract</button></div>
     <div class="row">
       <input id="inname" type="text" placeholder="Coffee name" aria-label="Coffee name">
@@ -111,6 +117,8 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     ["process","Process"],["variety","Variety"],["altitude","Altitude"],["roast_level","Roast level"],["roast_date","Roast date"],["flavor_notes","Flavor notes"]];
   var RECIPE=[["method","Method",""],["dose_g","Coffee"," g"],["water_g","Water"," g"],["temp","Temp",""],["time","Time",""],["grind","Grind",""]];
   var pageTitle="",scanToken=0;
+  var DEFAULT_PROXY="";
+  function getProxy(){var v="";try{v=localStorage.getItem("bagscan.proxy")||""}catch(e){}v=(v||DEFAULT_PROXY).trim();return /^https:\/\//i.test(v)?v:""}
   function clearCard(){var c=$("card");c.textContent="";var p=document.createElement("p");p.className="note";p.style.padding="16px";
     p.textContent="Scan a bag to start. The brew card appears here.";c.appendChild(p)}
 
@@ -147,7 +155,9 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     var ft=document.createElement("footer");
     var b1=document.createElement("button");b1.type="button";b1.textContent="Copy as text";b1.onclick=function(){copy(asText(d),b1)};
     var b2=document.createElement("button");b2.type="button";b2.className="ghost";b2.textContent="Copy as CSV row";b2.onclick=function(){copy(asCsv(d),b2)};
-    ft.appendChild(b1);ft.appendChild(b2);c.appendChild(ft);
+    var b3=document.createElement("button");b3.type="button";b3.className="ghost";b3.textContent="Scan next bag";
+    b3.onclick=function(){clearCard();$("qrout").hidden=true;$("pasted").value="";$("inname").value="";$("inroaster").value="";window.scrollTo({top:0,behavior:"smooth"});startCam(false)};
+    ft.appendChild(b1);ft.appendChild(b2);ft.appendChild(b3);c.appendChild(ft);
   }
   function asText(d){
     var rec=d.recipe||{},L=[];
@@ -198,16 +208,19 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     clearTimeout(loopId);
     if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
     $("cam").hidden=true;$("camstop").hidden=true;$("camstart").hidden=false}
-  $("camstart").onclick=function(){
+  $("camstart").onclick=function(){startCam(false)};
+  function startCam(quiet){
     $("qrerr").hidden=true;
+    if(stream)return;
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
-      $("qrerr").textContent="This browser cannot open the camera here. Use a photo instead.";$("qrerr").hidden=false;return}
+      if(!quiet){$("qrerr").textContent="This browser cannot open the camera here. Use a photo instead.";$("qrerr").hidden=false}return}
     navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false}).then(function(s){
       stream=s;var v=$("vid");v.srcObject=s;return v.play()}).then(function(){
       $("cam").hidden=false;$("camstop").hidden=false;$("camstart").hidden=true;tick()}).catch(function(e){
       stopCam();
+      if(quiet)return;
       $("qrerr").textContent=(e&&e.name==="NotAllowedError")?"Camera access was blocked. Allow it in your browser settings, or use a photo instead.":"Could not open the camera. Use a photo instead.";
-      $("qrerr").hidden=false})};
+      $("qrerr").hidden=false})}
   $("camstop").onclick=stopCam;
   window.addEventListener("pagehide",stopCam);
 
@@ -233,21 +246,28 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
   function loadPage(auto){
     var btn=$("qrfetch"),u=$("qrurl").textContent,tok=scanToken;
     btn.disabled=true;btn.textContent="Loading…";$("exerr").hidden=true;
-    fetch(u,{credentials:"omit"}).then(function(r){if(!r.ok)throw new Error("status");return r.text()}).then(function(html){
+    var proxy=getProxy();
+    fetch(proxy?proxy+(proxy.indexOf("?")>-1?"&":"?")+"url="+encodeURIComponent(u):u,{credentials:"omit"}).then(function(r){if(!r.ok)throw new Error("status");return r.text()}).then(function(html){
       if(tok!==scanToken)return;
       var doc=new DOMParser().parseFromString(html,"text/html");
       doc.querySelectorAll("script,style,noscript,svg,nav,footer").forEach(function(n){n.remove()});
+      doc.body.querySelectorAll("p,div,li,br,h1,h2,h3,h4,h5,h6,tr,td,th,dt,dd,section,article,span,label,button").forEach(function(n){n.appendChild(doc.createTextNode("\n"))});
       var tt=((doc.querySelector("title")||{}).textContent||"").split(/\s[–|\-—]\s/);
       if(tt.length>1){$("inroaster").value=tt[tt.length-1].trim();$("inname").value=tt[0].trim()}
-      $("pasted").value=(doc.body.innerText||doc.body.textContent||"").replace(/\n{3,}/g,"\n\n").trim();
+      $("pasted").value=(doc.body.textContent||"").replace(/[ \t]+\n/g,"\n").replace(/\n{2,}/g,"\n").trim();
       btn.textContent="Loaded";runExtract(true);
     }).catch(function(){
       if(tok!==scanToken)return;
       btn.textContent="Try loading it here";
-      $("exerr").textContent=auto?"This site does not allow loading from another page. Open the page, copy its text, then tap \"Paste and extract\" below.":"That site does not allow loading from here. Copy the page text, then tap \"Paste and extract\".";
+      $("exerr").textContent=proxy?"The helper could not load that page. Open it, copy its text, then tap \"Paste and extract\".":"This site does not allow loading from another page. Set up the auto-load helper below, or copy the page text and tap \"Paste and extract\".";
       $("exerr").hidden=false;
     }).then(function(){btn.disabled=false})}
   $("qrfetch").onclick=function(){loadPage(false)};
+  $("proxyurl").value=getProxy();
+  $("proxysave").onclick=function(){
+    var v=$("proxyurl").value.trim();
+    if(v&&!/^https:\/\//i.test(v)){$("proxymsg").textContent="The address must start with https://";return}
+    try{localStorage.setItem("bagscan.proxy",v);$("proxymsg").textContent=v?"Saved. Scans will use it.":"Cleared."}catch(e){$("proxymsg").textContent="Could not save in this browser."}};
   $("pastego").onclick=function(){
     $("exerr").hidden=true;
     if(!navigator.clipboard||!navigator.clipboard.readText){$("pasted").focus();$("exerr").textContent="Your browser will not paste automatically. Long-press the box below and choose Paste.";$("exerr").hidden=false;return}
@@ -320,6 +340,7 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     $("card").scrollIntoView({behavior:"smooth",block:"start"})}
 
   showCard(EXAMPLE,true);
+  try{if(navigator.permissions&&navigator.permissions.query){navigator.permissions.query({name:"camera"}).then(function(r){if(r.state==="granted")startCam(true)}).catch(function(){})}}catch(e){}
 })();
 </script>
 </body>
