@@ -1,6 +1,8 @@
 // Google Apps Script: adds one row to the Google Sheet this script is attached to,
 // each time Bag Scan Brew Card logs a coffee.
 // Open your Sheet, choose Extensions > Apps Script, paste this in, then deploy as a web app (see README).
+// Your sheet's ID (the long text between /d/ and /edit in its address).
+const SHEET_ID = "1FzNzRQ8BKlfpawrtc5mgmpESKV0kO0A21EvPVshgDAs";
 const HEADERS = [
   "Date", "Coffee", "Roaster", "Origin", "Region", "Producer", "Process", "Variety", "Altitude",
   "Roast level", "Production roaster", "Flavor notes", "Method", "Coffee (g)", "Water (g)",
@@ -11,7 +13,7 @@ function doPost(e) {
   try {
     const data = JSON.parse(e.postData.contents);
     if (!Array.isArray(data.row)) return ContentService.createTextOutput("no row");
-    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+    const sheet = SpreadsheetApp.openById(SHEET_ID).getSheets()[0];
     if (sheet.getLastRow() === 0) {
       sheet.appendRow(HEADERS);
       sheet.setFrozenRows(1);
