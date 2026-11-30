@@ -47,6 +47,10 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
 .recipe{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
 .recipe div{background:var(--surface);padding:12px 16px;min-width:0}
 .recipe b{display:block;font-family:var(--font-display);font-size:1.4rem;font-variant-numeric:tabular-nums}
+.mine{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end;padding:12px 16px;border-bottom:1px solid var(--line)}
+.mine label{display:flex;flex-direction:column;gap:2px}
+.mine input{font:inherit;width:96px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg);color:var(--fg);font-variant-numeric:tabular-nums}
+.mine b{display:block;font-family:var(--font-display);font-size:1.4rem;font-variant-numeric:tabular-nums}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 16px;padding:16px;margin:0}
 .facts div{min-width:0}
 .facts dt{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
@@ -119,6 +123,12 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
   var pageTitle="",scanToken=0;
   var DEFAULT_PROXY="";
   function getProxy(){var v="";try{v=localStorage.getItem("bagscan.proxy")||""}catch(e){}v=(v||DEFAULT_PROXY).trim();return /^https:\/\//i.test(v)?v:""}
+  function getDose(){var v=25;try{var x=parseFloat(localStorage.getItem("bagscan.dose"));if(x>0&&x<=200)v=x}catch(e){}return v}
+  function scaled(d,dose){
+    var rec=d.recipe||{};
+    if(!(rec.dose_g>0&&rec.water_g>0&&dose>0))return null;
+    var ratio=rec.water_g/rec.dose_g,r1=Math.round(ratio*10)/10;
+    return {ratio:"1:"+(r1%1===0?r1.toFixed(0):r1.toFixed(1)),water:Math.round(dose*ratio)}}
   function clearCard(){var c=$("card");c.textContent="";var p=document.createElement("p");p.className="note";p.style.padding="16px";
     p.textContent="Scan a bag to start. The brew card appears here.";c.appendChild(p)}
 
@@ -147,6 +157,20 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
       b.textContent=(v==null||v==="")?"—":(f[2]&&typeof v==="number"?v+f[2]:v);
       dv.appendChild(l);dv.appendChild(b);rg.appendChild(dv)});
     c.appendChild(rg);
+    var mine=document.createElement("div");mine.className="mine";
+    var lab=document.createElement("label"),lt=document.createElement("span");lt.className="label";lt.textContent="Your coffee (g)";
+    var inp=document.createElement("input");inp.type="number";inp.min="1";inp.max="200";inp.step="0.5";inp.inputMode="decimal";inp.value=getDose();
+    lab.appendChild(lt);lab.appendChild(inp);mine.appendChild(lab);
+    var rb=document.createElement("div"),rl=document.createElement("span");rl.className="label";rl.textContent="Ratio";var rv=document.createElement("b");rb.appendChild(rl);rb.appendChild(rv);
+    var wb=document.createElement("div"),wl=document.createElement("span");wl.className="label";var wv=document.createElement("b");wb.appendChild(wl);wb.appendChild(wv);
+    mine.appendChild(rb);mine.appendChild(wb);
+    function upd(){
+      var dose=parseFloat(inp.value),sc=scaled(d,dose);
+      wl.textContent=(rec.kind==="espresso"?"Yield":"Water")+" for "+(dose>0?dose:"…")+" g";
+      rv.textContent=sc?sc.ratio:"—";wv.textContent=sc?sc.water+" g":"—";
+      if(dose>0){try{localStorage.setItem("bagscan.dose",String(dose))}catch(e){}}}
+    inp.addEventListener("input",upd);upd();
+    c.appendChild(mine);
     var dl=document.createElement("dl");dl.className="facts";
     FIELDS.slice(2).forEach(function(f){
       var v=d[f[0]]; if(!v) return;
@@ -164,11 +188,13 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     var rec=d.recipe||{},L=[];
     L.push((d.name||"")+(d.roaster?" — "+d.roaster:""));
     RECIPE.forEach(function(f){if(rec[f[0]]!=null&&rec[f[0]]!=="")L.push(f[1]+": "+rec[f[0]]+f[2])});
+    var sc=scaled(d,getDose());if(sc)L.push("Ratio: "+sc.ratio,"For "+getDose()+" g coffee: "+sc.water+" g "+(rec.kind==="espresso"?"yield":"water"));
     FIELDS.slice(2).forEach(function(f){if(d[f[0]])L.push(f[1]+": "+d[f[0]])});
     return L.join("\n")}
   function asCsv(d){
-    var rec=d.recipe||{},cols=FIELDS.map(function(f){return d[f[0]]}).concat(RECIPE.map(function(f){return rec[f[0]]}));
-    var head=FIELDS.map(function(f){return f[0]}).concat(RECIPE.map(function(f){return f[0]}));
+    var rec=d.recipe||{},sc=scaled(d,getDose())||{},
+        cols=FIELDS.map(function(f){return d[f[0]]}).concat(RECIPE.map(function(f){return rec[f[0]]}),[sc.ratio,getDose(),sc.water]);
+    var head=FIELDS.map(function(f){return f[0]}).concat(RECIPE.map(function(f){return f[0]}),["ratio","my_dose_g","my_water_g"]);
     var q=function(v){v=v==null?"":String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
     return head.join(",")+"\n"+cols.map(q).join(",")}
   function copy(text,btn){
