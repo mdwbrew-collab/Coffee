@@ -142,7 +142,7 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     var rec=d.recipe||{}, rg=document.createElement("div");rg.className="recipe";
     RECIPE.forEach(function(f){
       if(f[0]==="encore"&&!rec.encore)return;
-      var dv=document.createElement("div"),l=document.createElement("span");l.className="label";l.textContent=f[1];
+      var dv=document.createElement("div"),l=document.createElement("span");l.className="label";l.textContent=(f[0]==="water_g"&&rec.kind==="espresso")?"Yield":f[1];
       var b=document.createElement("b"),v=rec[f[0]];
       b.textContent=(v==null||v==="")?"—":(f[2]&&typeof v==="number"?v+f[2]:v);
       dv.appendChild(l);dv.appendChild(b);rg.appendChild(dv)});
@@ -319,6 +319,7 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     else if(m=text.match(/(\d{2,3})\s*degrees?\s*([CF])\b/i))rec.temp=m[1]+"°"+m[2].toUpperCase();
     var best="",bs=-1,re=/\b(\d{1,2}):(\d{2})\b/g;
     while((m=re.exec(text))){var sec=+m[1]*60+ +m[2];if(sec>bs){bs=sec;best=m[0]}}
+    if(!best){m=text.match(/\bbar\b[^\n]{0,15}?(\d+(?:\.\d+)?)\s*s\b/i);if(m)best=m[1]+"s"}
     rec.time=best;
     m=text.match(/grind(?:\s*size|\s*setting)?[\s:–-]*(\d{2,4}\s*(?:µm|μm|um|microns?)|[A-Za-z][^\n]{1,30})/i);
     rec.grind=m?m[1].trim():"";
@@ -326,24 +327,32 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     return rec}
   function isEsp(t){return /espresso/i.test(t)}
   function filterScore(t){var n=0;[/bloom/i,/pour/i,/drain/i,/grind/i,/kalita|origami|v60|chemex|aeropress|filter|drip/i,/\d:\d\d/].forEach(function(r){if(r.test(t))n++});return n}
+  function kindOf(head,body){return (isEsp(head)||/\byield\b|\bbar\b/i.test(body))?"espresso":"filter"}
+  function mk(kind,head,body){
+    var r=parseRecipe(body,head);
+    if(!(r.dose_g||r.water_g))return null;
+    r.kind=kind;r.method=kind==="espresso"?"Espresso":r.method;
+    return {kind:kind,label:kind==="espresso"?"Espresso":"Filter",rec:r}}
   function pickRecipes(lines){
-    var heads=[],out=[];
+    var heads=[],groups=[[],[]];
     lines.forEach(function(l,i){if(l.length<=70&&(/brew(?:ing)? guide/i.test(l)||/^(?:filter|espresso)\b[^\d]*$/i.test(l)))heads.push(i)});
     heads.forEach(function(at,k){
-      if(isEsp(lines[at]))return;
-      var r=parseRecipe(lines.slice(at+1,heads[k+1]).join("\n"),lines[at]);
-      if(r.dose_g||r.water_g)out.push({label:lines[at].slice(0,44),rec:r})});
-    if(out.length)return out;
+      var seg=lines.slice(at+1,heads[k+1]);
+      if(seg.filter(function(l){return /^(?:coffee|dose)\b/i.test(l)&&l.length<40}).length>1)return;
+      var body=seg.join("\n"),c=mk(kindOf(lines[at],body),lines[at],body);
+      if(c)groups[0].push(c)});
     var starts=[];
     lines.forEach(function(l,i){if(/^(?:coffee|dose)\b/i.test(l)&&l.length<40)starts.push(i)});
-    var segs=starts.map(function(at,k){
-      var next=starts[k+1],end=next?Math.max(at+1,next-3):lines.length;
-      return {head:lines.slice(Math.max(0,at-3),at).join(" "),body:lines.slice(at,end).join("\n")}});
-    segs.forEach(function(g){
-      if(isEsp(g.head)||/\byield\b|\bbar\b|espresso/i.test(g.body))return;
-      if(filterScore(g.body)<2)return;
-      var r=parseRecipe(g.body,g.head);
-      if(r.dose_g||r.water_g)out.push({label:(r.method||"Filter")+(r.dose_g?" "+r.dose_g+" g":""),rec:r})});
+    starts.forEach(function(at,k){
+      var next=starts[k+1],end=next?Math.max(at+1,next-3):lines.length,
+          head=lines.slice(Math.max(0,at-3),at).join(" "),body=lines.slice(at,end).join("\n"),kind=kindOf(head,body);
+      if(kind==="filter"&&filterScore(body)<2)return;
+      var c=mk(kind,head,body);if(c)groups[1].push(c)});
+    var out=[];
+    ["filter","espresso"].forEach(function(kind){
+      var hit=null;
+      groups.forEach(function(g){if(!hit)hit=g.filter(function(c){return c.kind===kind})[0]||null});
+      if(hit)out.push(hit)});
     return out}
   function parse(text){
     var lines=text.split(/\r?\n/).map(function(s){return s.replace(/\s+/g," ").trim()}).filter(Boolean);
