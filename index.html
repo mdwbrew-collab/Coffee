@@ -108,12 +108,12 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
   var $=function(id){return document.getElementById(id)};
   var FIELDS=[["roaster","Roaster"],["name","Coffee"],["origin","Origin"],["region","Region"],["producer","Producer / farm"],
     ["process","Process"],["variety","Variety"],["altitude","Altitude"],["roast_level","Roast level"],["roast_date","Roast date"],["flavor_notes","Flavor notes"]];
-  var RECIPE=[["method","Method",""],["dose_g","Coffee"," g"],["water_g","Water"," g"],["temp_c","Temp"," °C"],["time","Time",""],["grind","Grind",""]];
+  var RECIPE=[["method","Method",""],["dose_g","Coffee"," g"],["water_g","Water"," g"],["temp","Temp",""],["time","Time",""],["grind","Grind",""]];
   var pageTitle="";
 
   var EXAMPLE={roaster:"Example Roasters",name:"Finca La Esperanza, Washed",origin:"Colombia",region:"Huila",producer:"Example family farm",
     process:"Washed",variety:"Caturra, Castillo",altitude:"1,750 m",roast_level:"Light",flavor_notes:"Red apple, panela, black tea",
-    recipe:{method:"V60",dose_g:15,water_g:250,temp_c:94,time:"2:45",grind:"Medium-fine"}};
+    recipe:{method:"V60",dose_g:15,water_g:250,temp:"94°C",time:"2:45",grind:"Medium-fine"}};
 
   /* ---------- card ---------- */
   function showCard(d,isExample){
@@ -266,10 +266,9 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     rec.water_g=m?num(m[1]):null;
     m=text.match(/\b1\s*[:/]\s*(\d{1,2}(?:\.\d+)?)\b/);
     if(m&&rec.dose_g&&!rec.water_g)rec.water_g=Math.round(rec.dose_g*parseFloat(m[1]));
-    rec.temp_c=null;
-    if(m=text.match(/(\d{2,3})\s*°\s*C\b/i))rec.temp_c=num(m[1]);
-    else if(m=text.match(/(\d{3})\s*°\s*F\b/i))rec.temp_c=Math.round((parseFloat(m[1])-32)*5/9);
-    else if(m=text.match(/(\d{2,3})\s*degrees?\s*C\b/i))rec.temp_c=num(m[1]);
+    rec.temp="";
+    if(m=text.match(/(\d{2,3})\s*°\s*([CF])\b/i))rec.temp=m[1]+"°"+m[2].toUpperCase();
+    else if(m=text.match(/(\d{2,3})\s*degrees?\s*([CF])\b/i))rec.temp=m[1]+"°"+m[2].toUpperCase();
     var best="",bs=-1,re=/\b(\d{1,2}):(\d{2})\b/g;
     while((m=re.exec(text))){var sec=+m[1]*60+ +m[2];if(sec>bs){bs=sec;best=m[0]}}
     rec.time=best;
@@ -283,6 +282,7 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     var idx=[];lines.forEach(function(l,i){if(/brew(?:ing)? guide/i.test(l)&&l.length<90)idx.push(i)});
     idx.forEach(function(at,k){
       var body=lines.slice(at+1,idx[k+1]).join("\n"),r=parseRecipe(body,lines[at]);
+      if(/espresso/i.test(lines[at]))return;
       if(r.dose_g||r.water_g)d.recipes.push({label:lines[at].slice(0,44),rec:r})});
     if(!d.recipes.length){var r0=parseRecipe(lines.join("\n"),"");d.recipes.push({label:"Recipe",rec:r0})}
     d.recipe=d.recipes[0].rec;
