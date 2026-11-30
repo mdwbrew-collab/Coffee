@@ -296,10 +296,10 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
       if(alone.test(lines[i])&&lines[i+1]&&lines[i+1].length<140)return lines[i+1].trim()}
     return ""}
   function num(s){return s?parseFloat(s):null}
-  var SPECIFIC=/\b(aeropress|v60|chemex|french press|espresso|moka(?: pot)?|kalita(?: wave)?|origami|clever(?: dripper)?|cold brew|siphon|pour[- ]over|batch brew)\b/i;
+  var SPECIFIC=/\b(aeropress|v60|chemex|french press|moka(?: pot)?|kalita(?: wave)?|origami|clever(?: dripper)?|cold brew|siphon|pour[- ]over|batch brew)\b/i;
   function parseRecipe(text,heading){
     var rec={},m;
-    m=(heading+"\n"+text).match(SPECIFIC)||text.match(/\b(filter|drip)\b/i);rec.method=m?m[1]:"";
+    m=(heading+"\n"+text).match(SPECIFIC)||text.match(/\b(filter|drip)\b/i);rec.method=m?m[1]:"Filter";
     m=text.match(/(?:coffee|dose|beans?)\s*[:\-–]?\s*(\d+(?:\.\d+)?)\s*g\b/i)||text.match(/(\d+(?:\.\d+)?)\s*(?:g|grams?)\s*(?:of\s*)?(?:ground\s*)?(?:coffee|beans?)\b/i);
     rec.dose_g=m?num(m[1]):null;
     m=text.match(/water\s*[:\-–]?\s*(\d+(?:\.\d+)?)\s*(?:g|ml|grams?)\b/i)||text.match(/(\d+(?:\.\d+)?)\s*(?:g|ml|grams?)\s*(?:of\s*)?(?:hot\s*)?water/i)||text.match(/yield\s*[:\-–]?\s*(\d+(?:\.\d+)?)\s*g\b/i);
@@ -315,16 +315,33 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     m=text.match(/grind(?:\s*size|\s*setting)?[\s:–-]*(\d{2,4}\s*(?:µm|μm|um|microns?)|[A-Za-z][^\n]{1,30})/i);
     rec.grind=m?m[1].trim():"";
     return rec}
+  function isEsp(t){return /espresso/i.test(t)}
+  function filterScore(t){var n=0;[/bloom/i,/pour/i,/drain/i,/grind/i,/kalita|origami|v60|chemex|aeropress|filter|drip/i,/\d:\d\d/].forEach(function(r){if(r.test(t))n++});return n}
+  function pickRecipes(lines){
+    var heads=[],out=[];
+    lines.forEach(function(l,i){if(l.length<=70&&(/brew(?:ing)? guide/i.test(l)||/^(?:filter|espresso)\b[^\d]*$/i.test(l)))heads.push(i)});
+    heads.forEach(function(at,k){
+      if(isEsp(lines[at]))return;
+      var r=parseRecipe(lines.slice(at+1,heads[k+1]).join("\n"),lines[at]);
+      if(r.dose_g||r.water_g)out.push({label:lines[at].slice(0,44),rec:r})});
+    if(out.length)return out;
+    var starts=[];
+    lines.forEach(function(l,i){if(/^(?:coffee|dose)\b/i.test(l)&&l.length<40)starts.push(i)});
+    var segs=starts.map(function(at,k){
+      var next=starts[k+1],end=next?Math.max(at+1,next-3):lines.length;
+      return {head:lines.slice(Math.max(0,at-3),at).join(" "),body:lines.slice(at,end).join("\n")}});
+    segs.forEach(function(g){
+      if(isEsp(g.head)||/\byield\b|\bbar\b|espresso/i.test(g.body))return;
+      if(filterScore(g.body)<2)return;
+      var r=parseRecipe(g.body,g.head);
+      if(r.dose_g||r.water_g)out.push({label:(r.method||"Filter")+(r.dose_g?" "+r.dose_g+" g":""),rec:r})});
+    return out}
   function parse(text){
     var lines=text.split(/\r?\n/).map(function(s){return s.replace(/\s+/g," ").trim()}).filter(Boolean);
     var d={roaster:"",name:"",recipes:[],ri:0};
     Object.keys(LABELS).forEach(function(k){d[k]=field(lines,LABELS[k])});
-    var idx=[];lines.forEach(function(l,i){if(/brew(?:ing)? guide/i.test(l)&&l.length<90)idx.push(i)});
-    idx.forEach(function(at,k){
-      var body=lines.slice(at+1,idx[k+1]).join("\n"),r=parseRecipe(body,lines[at]);
-      if(/espresso/i.test(lines[at]))return;
-      if(r.dose_g||r.water_g)d.recipes.push({label:lines[at].slice(0,44),rec:r})});
-    if(!d.recipes.length){var r0=parseRecipe(lines.join("\n"),"");d.recipes.push({label:"Recipe",rec:r0})}
+    d.recipes=pickRecipes(lines);
+    if(!d.recipes.length){d.recipes.push({label:"Recipe",rec:parseRecipe(lines.join("\n"),"")})}
     d.recipe=d.recipes[0].rec;
     return d}
   $("go").onclick=function(){runExtract(false)};
