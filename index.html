@@ -84,7 +84,8 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
 
   <section class="step" aria-labelledby="s2">
     <div><span class="label">Step 2</span><h2 id="s2">Bring the page text</h2></div>
-    <p class="note">Most roaster sites block loading from another page. If "Try loading it here" fails, open the page, select all, copy, and paste it below.</p>
+    <p class="note">Most roaster sites block loading from another page. If it does not load by itself, open the page, select all, copy, then tap "Paste and extract".</p>
+    <div class="row"><button id="pastego" type="button">Paste and extract</button></div>
     <div class="row">
       <input id="inname" type="text" placeholder="Coffee name" aria-label="Coffee name">
       <input id="inroaster" type="text" placeholder="Roaster (e.g. Onyx Coffee Lab)" aria-label="Roaster">
@@ -109,7 +110,9 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
   var FIELDS=[["roaster","Roaster"],["name","Coffee"],["origin","Origin"],["region","Region"],["producer","Producer / farm"],
     ["process","Process"],["variety","Variety"],["altitude","Altitude"],["roast_level","Roast level"],["roast_date","Roast date"],["flavor_notes","Flavor notes"]];
   var RECIPE=[["method","Method",""],["dose_g","Coffee"," g"],["water_g","Water"," g"],["temp","Temp",""],["time","Time",""],["grind","Grind",""]];
-  var pageTitle="";
+  var pageTitle="",scanToken=0;
+  function clearCard(){var c=$("card");c.textContent="";var p=document.createElement("p");p.className="note";p.style.padding="16px";
+    p.textContent="Scan a bag to start. The brew card appears here.";c.appendChild(p)}
 
   var EXAMPLE={roaster:"Example Roasters",name:"Finca La Esperanza, Washed",origin:"Colombia",region:"Huila",producer:"Example family farm",
     process:"Washed",variety:"Caturra, Castillo",altitude:"1,750 m",roast_level:"Light",flavor_notes:"Red apple, panela, black tea",
@@ -169,12 +172,16 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
   if(window.BarcodeDetector){try{detector=new BarcodeDetector({formats:["qr_code"]})}catch(e){}}
   function foundQr(v){
     stopCam();
-    $("qrerr").hidden=true;
+    $("qrerr").hidden=true;$("exerr").hidden=true;
+    scanToken++;pageTitle="";
+    $("pasted").value="";$("inroaster").value="";$("inname").value="";$("status").textContent="";
+    clearCard();
     $("qrurl").textContent=v;$("qrout").hidden=false;
     var ok=/^https?:\/\//i.test(v),a=$("qropen");
     a.hidden=!ok;$("qrfetch").hidden=!ok;if(ok)a.href=v;
     var sm=v.match(/\/products\/([^/?#]+)/);
-    if(sm&&!$("inname").value)$("inname").value=decodeURIComponent(sm[1]).replace(/-/g," ").replace(/\b\w/g,function(c){return c.toUpperCase()})}
+    if(sm)$("inname").value=decodeURIComponent(sm[1]).replace(/-/g," ").replace(/\b\w/g,function(c){return c.toUpperCase()});
+    if(ok)loadPage(true)}
   function tick(){
     var v=$("vid");
     if(!stream)return;
@@ -222,20 +229,33 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
   $("qrcopy").onclick=function(){copy($("qrurl").textContent,$("qrcopy"))};
   $("qrlabel").addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();$("qrfile").click()}});
 
-  /* ---------- try loading the page (works only if the site allows it) ---------- */
-  $("qrfetch").onclick=function(){
-    var btn=$("qrfetch"),u=$("qrurl").textContent;btn.disabled=true;btn.textContent="Loading…";$("exerr").hidden=true;
+  /* ---------- load the page (works only if the site allows it) ---------- */
+  function loadPage(auto){
+    var btn=$("qrfetch"),u=$("qrurl").textContent,tok=scanToken;
+    btn.disabled=true;btn.textContent="Loading…";$("exerr").hidden=true;
     fetch(u,{credentials:"omit"}).then(function(r){if(!r.ok)throw new Error("status");return r.text()}).then(function(html){
+      if(tok!==scanToken)return;
       var doc=new DOMParser().parseFromString(html,"text/html");
       doc.querySelectorAll("script,style,noscript,svg,nav,footer").forEach(function(n){n.remove()});
       var tt=((doc.querySelector("title")||{}).textContent||"").split(/\s[–|\-—]\s/);
-      if(tt.length>1){if(!$("inroaster").value)$("inroaster").value=tt[tt.length-1].trim();$("inname").value=tt[0].trim()}
+      if(tt.length>1){$("inroaster").value=tt[tt.length-1].trim();$("inname").value=tt[0].trim()}
       $("pasted").value=(doc.body.innerText||doc.body.textContent||"").replace(/\n{3,}/g,"\n\n").trim();
-      btn.textContent="Loaded";
+      btn.textContent="Loaded";runExtract(true);
     }).catch(function(){
+      if(tok!==scanToken)return;
       btn.textContent="Try loading it here";
-      $("exerr").textContent="That site does not allow loading from here. Open the page, copy its text and paste it in step 2.";$("exerr").hidden=false;
-    }).then(function(){btn.disabled=false})};
+      $("exerr").textContent=auto?"This site does not allow loading from another page. Open the page, copy its text, then tap \"Paste and extract\" below.":"That site does not allow loading from here. Copy the page text, then tap \"Paste and extract\".";
+      $("exerr").hidden=false;
+    }).then(function(){btn.disabled=false})}
+  $("qrfetch").onclick=function(){loadPage(false)};
+  $("pastego").onclick=function(){
+    $("exerr").hidden=true;
+    if(!navigator.clipboard||!navigator.clipboard.readText){$("pasted").focus();$("exerr").textContent="Your browser will not paste automatically. Long-press the box below and choose Paste.";$("exerr").hidden=false;return}
+    navigator.clipboard.readText().then(function(t){
+      if(!t.trim()){$("exerr").textContent="The clipboard is empty. Copy the page text first.";$("exerr").hidden=false;return}
+      $("pasted").value=t;runExtract(true)
+    }).catch(function(){$("pasted").focus();$("exerr").textContent="Paste was blocked. Long-press the box below and choose Paste.";$("exerr").hidden=false})};
+  $("pasted").addEventListener("paste",function(){setTimeout(function(){runExtract(true)},50)});
 
   /* ---------- rules-based parser ---------- */
   var LABELS={
@@ -287,16 +307,17 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     if(!d.recipes.length){var r0=parseRecipe(lines.join("\n"),"");d.recipes.push({label:"Recipe",rec:r0})}
     d.recipe=d.recipes[0].rec;
     return d}
-  $("go").onclick=function(){
+  $("go").onclick=function(){runExtract(false)};
+  function runExtract(quiet){
     $("exerr").hidden=true;
     var t=$("pasted").value.trim();
-    if(!t){$("exerr").textContent="Paste the page text first.";$("exerr").hidden=false;return}
+    if(!t){if(!quiet){$("exerr").textContent="Paste the page text first.";$("exerr").hidden=false}return}
     var d=parse(t.slice(0,80000));
     d.name=$("inname").value.trim();d.roaster=$("inroaster").value.trim();
     showCard(d,false);
     var found=FIELDS.filter(function(f){return d[f[0]]}).length+RECIPE.filter(function(f){return d.recipe[f[0]]}).length;
     if(!found){$("exerr").textContent="Nothing matched. The page may not label its details. Try pasting just the product description.";$("exerr").hidden=false}
-    $("card").scrollIntoView({behavior:"smooth",block:"start"})};
+    $("card").scrollIntoView({behavior:"smooth",block:"start"})}
 
   showCard(EXAMPLE,true);
 })();
