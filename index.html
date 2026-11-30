@@ -333,6 +333,10 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     if(!(r.dose_g||r.water_g))return null;
     r.kind=kind;r.method=kind==="espresso"?"Espresso":r.method;
     return {kind:kind,label:kind==="espresso"?"Espresso":"Filter",rec:r}}
+  function segEnd(lines,at,next){
+    var e=next,n=0;
+    while(n<3&&e-1>at&&lines[e-1].length<60&&!/^\d/.test(lines[e-1])&&!/^(?:coffee|dose|water|yield|grind|ratio|temp)/i.test(lines[e-1])){e--;n++}
+    return Math.max(at+1,e)}
   function pickRecipes(lines){
     var heads=[],groups=[[],[]];
     lines.forEach(function(l,i){if(l.length<=70&&(/brew(?:ing)? guide/i.test(l)||/^(?:filter|espresso)\b[^\d]*$/i.test(l)))heads.push(i)});
@@ -344,8 +348,8 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     var starts=[];
     lines.forEach(function(l,i){if(/^(?:coffee|dose)\b/i.test(l)&&l.length<40)starts.push(i)});
     starts.forEach(function(at,k){
-      var next=starts[k+1],end=next?Math.max(at+1,next-3):lines.length,
-          head=lines.slice(Math.max(0,at-3),at).join(" "),body=lines.slice(at,end).join("\n"),kind=kindOf(head,body);
+      var next=starts[k+1],end=next?segEnd(lines,at,next):lines.length,
+          head=lines.slice(Math.max(0,at-3),at).join(" "),body=lines.slice(at,end).join("\n"),kind=kindOf(lines[at-1]||"",body);
       if(kind==="filter"&&filterScore(body)<2)return;
       var c=mk(kind,head,body);if(c)groups[1].push(c)});
     var out=[];
