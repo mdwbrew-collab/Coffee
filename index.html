@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bag Scan Brew Card</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#f3f5f4; --surface:#ffffff; --fg:#14201d; --muted:#5c6b66; --line:#d5dcd9;
+  --accent:#0f6b5c; --accent-fg:#ffffff; --warm:#b8620a; --warm-bg:#fbeedd;
+  --font-display:'Space Grotesk',system-ui,sans-serif; --font-body:'Inter',system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1715; --surface:#17221f; --fg:#e8efec; --muted:#97a8a2; --line:#2a3a35;
+  --accent:#4fc3ad; --accent-fg:#06211c; --warm:#f0a85a; --warm-bg:#2d2214}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.5;
+  padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1{font-family:var(--font-display);font-size:1.75rem;line-height:1.15;margin:0;text-wrap:balance}
+h2{font-family:var(--font-display);font-size:1.05rem;margin:0 0 4px}
+p{margin:0}
+.lede{color:var(--muted)}
+.step{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.label{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+button,.btn{font:inherit;font-weight:600;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-fg);
+  padding:10px 14px;cursor:pointer;text-align:center;display:inline-block;text-decoration:none}
+button.ghost,.btn.ghost{background:transparent;color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg);color:var(--fg)}
+.url{font-family:ui-monospace,Menlo,monospace;font-size:.85rem;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px}
+.note{font-size:.85rem;color:var(--muted)}
+.err{color:var(--warm);background:var(--warm-bg);border-radius:8px;padding:10px;font-size:.9rem}
+.cam{position:relative;border-radius:10px;overflow:hidden;background:#000;aspect-ratio:4/3;max-width:100%}
+.cam video{width:100%;height:100%;object-fit:cover;display:block}
+.cam i{position:absolute;inset:18%;border:3px solid rgba(255,255,255,.85);border-radius:12px;pointer-events:none}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.card header{padding:16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.card header .tag{align-self:flex-start;font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:var(--warm);background:var(--warm-bg);border-radius:4px;padding:1px 6px;margin-bottom:6px}
+.card header strong{font-family:var(--font-display);font-size:1.3rem;line-height:1.2}
+.recipe{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+.recipe div{background:var(--surface);padding:12px 16px;min-width:0}
+.recipe b{display:block;font-family:var(--font-display);font-size:1.4rem;font-variant-numeric:tabular-nums}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 16px;padding:16px;margin:0}
+.facts div{min-width:0}
+.facts dt{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.facts dd{margin:0;overflow-wrap:anywhere}
+.card footer{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Bag Scan Brew Card</h1>
+    <p class="lede">Scan the QR code on a coffee bag, then turn the roaster's product page into the numbers you need at the kettle.</p>
+  </div>
+
+  <section class="step" aria-labelledby="s1">
+    <div><span class="label">Step 1</span><h2 id="s1">Scan the bag</h2></div>
+    <div class="cam" id="cam" hidden><video id="vid" playsinline muted></video><i></i></div>
+    <div class="row">
+      <button id="camstart" type="button">Open camera</button>
+      <button id="camstop" type="button" class="ghost" hidden>Stop camera</button>
+      <label class="btn ghost" for="qrfile" tabindex="0" id="qrlabel">Use a photo instead</label>
+      <input id="qrfile" type="file" accept="image/*" capture="environment" hidden>
+    </div>
+    <div class="err" id="qrerr" hidden></div>
+    <div id="qrout" hidden>
+      <span class="label">Found</span>
+      <div class="url" id="qrurl"></div>
+      <div class="row" style="margin-top:8px">
+        <a class="btn" id="qropen" href="#" target="_blank" rel="noopener noreferrer">Open page</a>
+        <button class="ghost" id="qrfetch" type="button">Try loading it here</button>
+        <button class="ghost" id="qrcopy" type="button">Copy link</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="step" aria-labelledby="s2">
+    <div><span class="label">Step 2</span><h2 id="s2">Bring the page text</h2></div>
+    <p class="note">Most roaster sites block loading from another page. If "Try loading it here" fails, open the page, select all, copy, and paste it below.</p>
+    <textarea id="pasted" placeholder="Paste the product page text here" aria-label="Product page text"></textarea>
+  </section>
+
+  <section class="step" aria-labelledby="s3">
+    <div><span class="label">Step 3</span><h2 id="s3">Pull out the brew details</h2></div>
+    <div class="row"><button id="go" type="button">Extract brew card</button><span class="note" id="status"></span></div>
+    <div class="err" id="exerr" hidden></div>
+    <p class="note">Details are matched by label (Origin, Process, Altitude and so on). Anything the page does not state stays blank. Check the numbers against the page.</p>
+  </section>
+
+  <article class="card" id="card" aria-live="polite"></article>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var FIELDS=[["roaster","Roaster"],["name","Coffee"],["origin","Origin"],["region","Region"],["producer","Producer / farm"],
+    ["process","Process"],["variety","Variety"],["altitude","Altitude"],["roast_level","Roast level"],["roast_date","Roast date"],["flavor_notes","Flavor notes"]];
+  var RECIPE=[["method","Method",""],["dose_g","Coffee"," g"],["water_g","Water"," g"],["temp_c","Temp"," °C"],["time","Time",""],["grind","Grind",""]];
+  var pageTitle="";
+
+  var EXAMPLE={roaster:"Example Roasters",name:"Finca La Esperanza, Washed",origin:"Colombia",region:"Huila",producer:"Example family farm",
+    process:"Washed",variety:"Caturra, Castillo",altitude:"1,750 m",roast_level:"Light",flavor_notes:"Red apple, panela, black tea",
+    recipe:{method:"V60",dose_g:15,water_g:250,temp_c:94,time:"2:45",grind:"Medium-fine"}};
+
+  /* ---------- card ---------- */
+  function showCard(d,isExample){
+    var c=$("card"); c.textContent="";
+    var h=document.createElement("header");
+    if(isExample){var t=document.createElement("span");t.className="tag";t.textContent="Example";h.appendChild(t)}
+    var s=document.createElement("strong");s.textContent=d.name||"Unnamed coffee";h.appendChild(s);
+    var r=document.createElement("span");r.className="note";r.textContent=d.roaster||"";h.appendChild(r);
+    c.appendChild(h);
+    var rec=d.recipe||{}, rg=document.createElement("div");rg.className="recipe";
+    RECIPE.forEach(function(f){
+      var dv=document.createElement("div"),l=document.createElement("span");l.className="label";l.textContent=f[1];
+      var b=document.createElement("b"),v=rec[f[0]];
+      b.textContent=(v==null||v==="")?"—":(f[2]&&typeof v==="number"?v+f[2]:v);
+      dv.appendChild(l);dv.appendChild(b);rg.appendChild(dv)});
+    c.appendChild(rg);
+    var dl=document.createElement("dl");dl.className="facts";
+    FIELDS.slice(2).forEach(function(f){
+      var v=d[f[0]]; if(!v) return;
+      var dv=document.createElement("div"),dt=document.createElement("dt"),dd=document.createElement("dd");
+      dt.textContent=f[1];dd.textContent=v;dv.appendChild(dt);dv.appendChild(dd);dl.appendChild(dv)});
+    c.appendChild(dl);
+    var ft=document.createElement("footer");
+    var b1=document.createElement("button");b1.type="button";b1.textContent="Copy as text";b1.onclick=function(){copy(asText(d),b1)};
+    var b2=document.createElement("button");b2.type="button";b2.className="ghost";b2.textContent="Copy as CSV row";b2.onclick=function(){copy(asCsv(d),b2)};
+    ft.appendChild(b1);ft.appendChild(b2);c.appendChild(ft);
+  }
+  function asText(d){
+    var rec=d.recipe||{},L=[];
+    L.push((d.name||"")+(d.roaster?" — "+d.roaster:""));
+    RECIPE.forEach(function(f){if(rec[f[0]]!=null&&rec[f[0]]!=="")L.push(f[1]+": "+rec[f[0]]+f[2])});
+    FIELDS.slice(2).forEach(function(f){if(d[f[0]])L.push(f[1]+": "+d[f[0]])});
+    return L.join("\n")}
+  function asCsv(d){
+    var rec=d.recipe||{},cols=FIELDS.map(function(f){return d[f[0]]}).concat(RECIPE.map(function(f){return rec[f[0]]}));
+    var head=FIELDS.map(function(f){return f[0]}).concat(RECIPE.map(function(f){return f[0]}));
+    var q=function(v){v=v==null?"":String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+    return head.join(",")+"\n"+cols.map(q).join(",")}
+  function copy(text,btn){
+    var old=btn.textContent;
+    function done(m){btn.textContent=m;setTimeout(function(){btn.textContent=old},1600)}
+    function fallback(){var ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();
+      try{document.execCommand("copy");done("Copied")}catch(e){done("Select and copy")}ta.remove()}
+    try{navigator.clipboard.writeText(text).then(function(){done("Copied")},fallback)}catch(e){fallback()}}
+
+  /* ---------- QR: live camera ---------- */
+  var stream=null,loopId=0,detector=null,work=document.createElement("canvas"),wx=work.getContext("2d",{willReadFrequently:true});
+  if(window.BarcodeDetector){try{detector=new BarcodeDetector({formats:["qr_code"]})}catch(e){}}
+  function foundQr(v){
+    stopCam();
+    $("qrerr").hidden=true;
+    $("qrurl").textContent=v;$("qrout").hidden=false;
+    var ok=/^https?:\/\//i.test(v),a=$("qropen");
+    a.hidden=!ok;$("qrfetch").hidden=!ok;if(ok)a.href=v}
+  function tick(){
+    var v=$("vid");
+    if(!stream)return;
+    if(v.readyState>=2&&v.videoWidth){
+      var s=Math.min(1,800/v.videoWidth);work.width=Math.round(v.videoWidth*s);work.height=Math.round(v.videoHeight*s);
+      wx.drawImage(v,0,0,work.width,work.height);
+      if(detector){
+        detector.detect(work).then(function(r){if(r.length&&stream)foundQr(r[0].rawValue)}).catch(function(){});
+      }else if(typeof jsQR==="function"){
+        var id=wx.getImageData(0,0,work.width,work.height),r=jsQR(id.data,work.width,work.height);
+        if(r&&r.data){foundQr(r.data);return}}}
+    loopId=setTimeout(function(){requestAnimationFrame(tick)},120)}
+  function stopCam(){
+    clearTimeout(loopId);
+    if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
+    $("cam").hidden=true;$("camstop").hidden=true;$("camstart").hidden=false}
+  $("camstart").onclick=function(){
+    $("qrerr").hidden=true;
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+      $("qrerr").textContent="This browser cannot open the camera here. Use a photo instead.";$("qrerr").hidden=false;return}
+    navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false}).then(function(s){
+      stream=s;var v=$("vid");v.srcObject=s;return v.play()}).then(function(){
+      $("cam").hidden=false;$("camstop").hidden=false;$("camstart").hidden=true;tick()}).catch(function(e){
+      stopCam();
+      $("qrerr").textContent=(e&&e.name==="NotAllowedError")?"Camera access was blocked. Allow it in your browser settings, or use a photo instead.":"Could not open the camera. Use a photo instead.";
+      $("qrerr").hidden=false})};
+  $("camstop").onclick=stopCam;
+  window.addEventListener("pagehide",stopCam);
+
+  /* ---------- QR: photo fallback ---------- */
+  $("qrfile").addEventListener("change",function(e){
+    var f=e.target.files&&e.target.files[0]; if(!f)return; e.target.value="";
+    $("qrerr").hidden=true;
+    var url=URL.createObjectURL(f),img=new Image();
+    img.onload=function(){
+      var s=Math.min(1,1400/Math.max(img.naturalWidth,img.naturalHeight));
+      var cv=document.createElement("canvas");cv.width=Math.round(img.naturalWidth*s);cv.height=Math.round(img.naturalHeight*s);
+      var cx=cv.getContext("2d",{willReadFrequently:true});cx.drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(url);
+      var p=detector?detector.detect(cv).then(function(r){return r.length?r[0].rawValue:null}).catch(function(){return null}):Promise.resolve(null);
+      p.then(function(v){
+        if(!v&&typeof jsQR==="function"){var id=cx.getImageData(0,0,cv.width,cv.height),r=jsQR(id.data,cv.width,cv.height,{inversionAttempts:"attemptBoth"});v=r&&r.data}
+        if(v)foundQr(v);else{$("qrerr").textContent="No QR code found. Keep the whole code in frame and hold steady.";$("qrerr").hidden=false}})};
+    img.onerror=function(){URL.revokeObjectURL(url);$("qrerr").textContent="Could not read that image.";$("qrerr").hidden=false};
+    img.src=url});
+  $("qrcopy").onclick=function(){copy($("qrurl").textContent,$("qrcopy"))};
+  $("qrlabel").addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();$("qrfile").click()}});
+
+  /* ---------- try loading the page (works only if the site allows it) ---------- */
+  $("qrfetch").onclick=function(){
+    var btn=$("qrfetch"),u=$("qrurl").textContent;btn.disabled=true;btn.textContent="Loading…";$("exerr").hidden=true;
+    fetch(u,{credentials:"omit"}).then(function(r){if(!r.ok)throw new Error("status");return r.text()}).then(function(html){
+      var doc=new DOMParser().parseFromString(html,"text/html");
+      doc.querySelectorAll("script,style,noscript,svg,nav,footer").forEach(function(n){n.remove()});
+      pageTitle=(doc.querySelector("h1")||doc.querySelector("title")||{}).textContent||"";
+      $("pasted").value=(doc.body.innerText||doc.body.textContent||"").replace(/\n{3,}/g,"\n\n").trim();
+      btn.textContent="Loaded";
+    }).catch(function(){
+      btn.textContent="Try loading it here";
+      $("exerr").textContent="That site does not allow loading from here. Open the page, copy its text and paste it in step 2.";$("exerr").hidden=false;
+    }).then(function(){btn.disabled=false})};
+
+  /* ---------- rules-based parser ---------- */
+  var LABELS={
+    origin:"country|origin|country of origin",
+    region:"region|area|state|department|growing region",
+    producer:"producer|farm|farmer|estate|cooperative|co-op|washing station|wash station|mill",
+    process:"process(?:ing)?|processing method",
+    variety:"varieties|variety|varietal|cultivar",
+    altitude:"altitude|elevation|masl|growing altitude",
+    roast_level:"roast level|roast profile|roast",
+    roast_date:"roast date|roasted on|roasted",
+    flavor_notes:"tasting notes|flavou?r notes|flavou?rs|flavou?r profile|cup notes|notes|taste|cupping notes"
+  };
+  function field(lines,pat){
+    var inline=new RegExp("^(?:"+pat+")\\s*[:\\-–—|]\\s*(.+)$","i"),alone=new RegExp("^(?:"+pat+")\\s*:?$","i");
+    for(var i=0;i<lines.length;i++){
+      var m=lines[i].match(inline);if(m&&m[1].trim())return m[1].trim().slice(0,140);
+      if(alone.test(lines[i])&&lines[i+1]&&lines[i+1].length<140)return lines[i+1].trim()}
+    return ""}
+  function num(s){return s?parseFloat(s):null}
+  function parse(text){
+    var lines=text.split(/\r?\n/).map(function(s){return s.replace(/\s+/g," ").trim()}).filter(Boolean);
+    var d={roaster:"",name:(pageTitle||lines[0]||"").slice(0,120),recipe:{}};
+    Object.keys(LABELS).forEach(function(k){d[k]=field(lines,LABELS[k])});
+    var all=lines.join("\n"),rec=d.recipe,m;
+    var methods=/\b(aeropress|v60|chemex|french press|espresso|moka(?: pot)?|kalita(?: wave)?|origami|clever(?: dripper)?|cold brew|pour[- ]over|batch brew|siphon|filter|drip)\b/i;
+    m=all.match(methods);rec.method=m?m[1]:"";
+    m=all.match(/(\d+(?:\.\d+)?)\s*(?:g|grams?)\s*(?:of\s*)?(?:ground\s*)?(?:coffee|beans?|dose)/i)||all.match(/(?:coffee|dose|beans?)\s*[:\-–]?\s*(\d+(?:\.\d+)?)\s*(?:g|grams?)\b/i);
+    rec.dose_g=m?num(m[1]):null;
+    m=all.match(/(\d+(?:\.\d+)?)\s*(?:g|ml|grams?)\s*(?:of\s*)?(?:hot\s*)?water/i)||all.match(/water\s*[:\-–]?\s*(\d+(?:\.\d+)?)\s*(?:g|ml|grams?)\b/i);
+    rec.water_g=m?num(m[1]):null;
+    m=all.match(/\b1\s*[:/]\s*(\d{1,2}(?:\.\d+)?)\b/);
+    if(m&&rec.dose_g&&!rec.water_g)rec.water_g=Math.round(rec.dose_g*parseFloat(m[1]));
+    m=all.match(/(\d{2,3})\s*°\s*C\b/i)||all.match(/(\d{2,3})\s*(?:degrees?\s*)?C\b/);
+    if(m)rec.temp_c=num(m[1]);
+    else{m=all.match(/(\d{3})\s*°\s*F\b/i);rec.temp_c=m?Math.round((parseFloat(m[1])-32)*5/9):null}
+    m=all.match(/(?:time|brew|total|extraction)[^\n\d]{0,20}(\d{1,2}:\d{2})/i)||all.match(/\b(\d{1,2}:\d{2})\b/);
+    rec.time=m?m[1]:"";
+    m=all.match(/grind(?:\s*size|\s*setting)?\s*[:\-–]\s*([^\n]{2,40})/i)||all.match(/\b((?:extra[- ])?(?:fine|medium[- ]fine|medium[- ]coarse|medium|coarse))\s+grind\b/i);
+    rec.grind=m?m[1].trim():"";
+    return d}
+  $("go").onclick=function(){
+    $("exerr").hidden=true;
+    var t=$("pasted").value.trim();
+    if(!t){$("exerr").textContent="Paste the page text first.";$("exerr").hidden=false;return}
+    var d=parse(t.slice(0,60000));showCard(d,false);
+    var found=FIELDS.filter(function(f){return d[f[0]]}).length+RECIPE.filter(function(f){return d.recipe[f[0]]}).length;
+    $("status").textContent=found?"":"";
+    if(!found){$("exerr").textContent="Nothing matched. The page may not label its details. Try pasting just the product description.";$("exerr").hidden=false}
+    $("card").scrollIntoView({behavior:"smooth",block:"start"})};
+
+  showCard(EXAMPLE,true);
+})();
+</script>
+</body>
+</html>
