@@ -115,7 +115,7 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
   var $=function(id){return document.getElementById(id)};
   var FIELDS=[["roaster","Roaster"],["name","Coffee"],["origin","Origin"],["region","Region"],["producer","Producer / farm"],
     ["process","Process"],["variety","Variety"],["altitude","Altitude"],["roast_level","Roast level"],["roast_date","Roast date"],["flavor_notes","Flavor notes"]];
-  var RECIPE=[["method","Method",""],["dose_g","Coffee"," g"],["water_g","Water"," g"],["temp","Temp",""],["time","Time",""],["grind","Grind",""]];
+  var RECIPE=[["method","Method",""],["dose_g","Coffee"," g"],["water_g","Water"," g"],["temp","Temp",""],["time","Time",""],["grind","Grind",""],["encore","Baratza Encore",""]];
   var pageTitle="",scanToken=0;
   var DEFAULT_PROXY="";
   function getProxy(){var v="";try{v=localStorage.getItem("bagscan.proxy")||""}catch(e){}v=(v||DEFAULT_PROXY).trim();return /^https:\/\//i.test(v)?v:""}
@@ -124,7 +124,7 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
 
   var EXAMPLE={roaster:"Example Roasters",name:"Finca La Esperanza, Washed",origin:"Colombia",region:"Huila",producer:"Example family farm",
     process:"Washed",variety:"Caturra, Castillo",altitude:"1,750 m",roast_level:"Light",flavor_notes:"Red apple, panela, black tea",
-    recipe:{method:"V60",dose_g:15,water_g:250,temp:"94°C",time:"2:45",grind:"Medium-fine"}};
+    recipe:{method:"V60",dose_g:15,water_g:250,temp:"94°C",time:"2:45",grind:"669µm",encore:"17–18"}};
 
   /* ---------- card ---------- */
   function showCard(d,isExample){
@@ -141,6 +141,7 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
       c.appendChild(sel)}
     var rec=d.recipe||{}, rg=document.createElement("div");rg.className="recipe";
     RECIPE.forEach(function(f){
+      if(f[0]==="encore"&&!rec.encore)return;
       var dv=document.createElement("div"),l=document.createElement("span");l.className="label";l.textContent=f[1];
       var b=document.createElement("b"),v=rec[f[0]];
       b.textContent=(v==null||v==="")?"—":(f[2]&&typeof v==="number"?v+f[2]:v);
@@ -297,6 +298,13 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     return ""}
   function num(s){return s?parseFloat(s):null}
   var SPECIFIC=/\b(aeropress|v60|chemex|french press|moka(?: pot)?|kalita(?: wave)?|origami|clever(?: dripper)?|cold brew|siphon|pour[- ]over|batch brew)\b/i;
+  /* Baratza Encore: about 24 microns per step, from 250 µm at setting 0 to about 1,210 µm at 40 (approximate). */
+  function encoreFor(grind){
+    var m=String(grind||"").match(/^(\d{2,4})\s*(?:µm|μm|um|microns?)/i);if(!m)return "";
+    var x=(parseFloat(m[1])-250)/24;if(x<0)x=0;if(x>40)x=40;
+    var lo=Math.floor(x),hi=Math.ceil(x);
+    if(x-lo<0.25)return String(lo);if(hi-x<0.25)return String(hi);
+    return lo+"–"+hi}
   function parseRecipe(text,heading){
     var rec={},m;
     m=(heading+"\n"+text).match(SPECIFIC)||text.match(/\b(filter|drip)\b/i);rec.method=m?m[1]:"Filter";
@@ -314,6 +322,7 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     rec.time=best;
     m=text.match(/grind(?:\s*size|\s*setting)?[\s:–-]*(\d{2,4}\s*(?:µm|μm|um|microns?)|[A-Za-z][^\n]{1,30})/i);
     rec.grind=m?m[1].trim():"";
+    rec.encore=encoreFor(rec.grind);
     return rec}
   function isEsp(t){return /espresso/i.test(t)}
   function filterScore(t){var n=0;[/bloom/i,/pour/i,/drain/i,/grind/i,/kalita|origami|v60|chemex|aeropress|filter|drip/i,/\d:\d\d/].forEach(function(r){if(r.test(t))n++});return n}
