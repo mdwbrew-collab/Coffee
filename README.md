@@ -16,14 +16,14 @@ Roaster sites block browsers from loading their pages from another site. A tiny 
 The Worker only answers requests from `https://mdwbrew-collab.github.io` and only loads public https pages.
 If your Pages address differs, change `ALLOWED_ORIGIN` at the top of `worker/worker.js`.
 
-## Google Doc log (optional, free)
+## Google Sheet log (optional, free)
 
-Adds one line to a Google Doc each time a scan produces a brew card.
+Adds one row to a Google Sheet each time a scan produces a brew card.
 
-1. Create a new Google Doc and copy its ID from the address bar (the long text between `/d/` and `/edit`).
-2. Go to script.google.com → New project. Replace the code with `apps-script/Code.gs` and paste your Doc ID into `DOC_ID`.
+1. Create a new Google Sheet. Leave it empty; the script adds the column headings.
+2. In the sheet, choose Extensions → Apps Script. Replace the code with `apps-script/Code.gs`.
 3. Deploy → New deployment → gear icon → Web app. Set "Execute as" to Me and "Who has access" to Anyone. Deploy and approve the permissions Google asks for.
 4. Copy the Web app address (it ends in `/exec`).
-5. Open the page → Google Doc log → paste the address → Save → Send test line, then check the doc.
+5. Open the page → Google Sheet log → paste the address → Save → Send test row, then check the sheet.
 
-Anyone who has the web app address can add lines to that one doc, so keep the address private.
+Anyone who has the web app address can add rows to that one sheet, so keep the address private.

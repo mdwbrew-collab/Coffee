@@ -1,14 +1,26 @@
-// Google Apps Script: adds one line to a Google Doc each time Bag Scan Brew Card logs a coffee.
-// 1. Create a Google Doc, copy the ID from its address (the long part between /d/ and /edit).
-// 2. Paste that ID below, then deploy this script as a web app (see README).
-const DOC_ID = "PASTE_YOUR_DOC_ID_HERE";
+// Google Apps Script: adds one row to the Google Sheet this script is attached to,
+// each time Bag Scan Brew Card logs a coffee.
+// Open your Sheet, choose Extensions > Apps Script, paste this in, then deploy as a web app (see README).
+const HEADERS = [
+  "Date", "Coffee", "Roaster", "Origin", "Region", "Producer", "Process", "Variety", "Altitude",
+  "Roast level", "Production roaster", "Flavor notes", "Method", "Coffee (g)", "Water (g)",
+  "Ratio", "Temp", "Time", "Grind", "Encore setting", "Link"
+];
 
 function doPost(e) {
   try {
     const data = JSON.parse(e.postData.contents);
-    const line = String(data.line || "").slice(0, 600);
-    if (!line) return ContentService.createTextOutput("empty");
-    DocumentApp.openById(DOC_ID).getBody().appendParagraph(line);
+    if (!Array.isArray(data.row)) return ContentService.createTextOutput("no row");
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(HEADERS);
+      sheet.setFrozenRows(1);
+      sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight("bold");
+    }
+    const row = data.row.slice(0, HEADERS.length).map(function (v) {
+      return v === null || v === undefined ? "" : String(v).slice(0, 500);
+    });
+    sheet.appendRow(row);
     return ContentService.createTextOutput("ok");
   } catch (err) {
     return ContentService.createTextOutput("error: " + err.message);
