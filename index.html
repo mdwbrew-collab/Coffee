@@ -32,6 +32,7 @@ button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 [hidden]{display:none!important}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=text],select{font:inherit;flex:1 1 180px;min-width:0;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg);color:var(--fg)}
 textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg);color:var(--fg)}
 .url{font-family:ui-monospace,Menlo,monospace;font-size:.85rem;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px}
 .note{font-size:.85rem;color:var(--muted)}
@@ -84,6 +85,10 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
   <section class="step" aria-labelledby="s2">
     <div><span class="label">Step 2</span><h2 id="s2">Bring the page text</h2></div>
     <p class="note">Most roaster sites block loading from another page. If "Try loading it here" fails, open the page, select all, copy, and paste it below.</p>
+    <div class="row">
+      <input id="inname" type="text" placeholder="Coffee name" aria-label="Coffee name">
+      <input id="inroaster" type="text" placeholder="Roaster (e.g. Onyx Coffee Lab)" aria-label="Roaster">
+    </div>
     <textarea id="pasted" placeholder="Paste the product page text here" aria-label="Product page text"></textarea>
   </section>
 
@@ -118,6 +123,11 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     var s=document.createElement("strong");s.textContent=d.name||"Unnamed coffee";h.appendChild(s);
     var r=document.createElement("span");r.className="note";r.textContent=d.roaster||"";h.appendChild(r);
     c.appendChild(h);
+    if(d.recipes&&d.recipes.length>1){
+      var sel=document.createElement("select");sel.setAttribute("aria-label","Recipe");sel.style.margin="12px 16px 0";sel.style.width="calc(100% - 32px)";
+      d.recipes.forEach(function(x,i){var o=document.createElement("option");o.value=i;o.textContent=x.label;sel.appendChild(o)});
+      sel.value=d.ri||0;sel.onchange=function(){d.ri=+sel.value;d.recipe=d.recipes[d.ri].rec;showCard(d,false)};
+      c.appendChild(sel)}
     var rec=d.recipe||{}, rg=document.createElement("div");rg.className="recipe";
     RECIPE.forEach(function(f){
       var dv=document.createElement("div"),l=document.createElement("span");l.className="label";l.textContent=f[1];
@@ -162,7 +172,9 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     $("qrerr").hidden=true;
     $("qrurl").textContent=v;$("qrout").hidden=false;
     var ok=/^https?:\/\//i.test(v),a=$("qropen");
-    a.hidden=!ok;$("qrfetch").hidden=!ok;if(ok)a.href=v}
+    a.hidden=!ok;$("qrfetch").hidden=!ok;if(ok)a.href=v;
+    var sm=v.match(/\/products\/([^/?#]+)/);
+    if(sm&&!$("inname").value)$("inname").value=decodeURIComponent(sm[1]).replace(/-/g," ").replace(/\b\w/g,function(c){return c.toUpperCase()})}
   function tick(){
     var v=$("vid");
     if(!stream)return;
@@ -216,7 +228,8 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
     fetch(u,{credentials:"omit"}).then(function(r){if(!r.ok)throw new Error("status");return r.text()}).then(function(html){
       var doc=new DOMParser().parseFromString(html,"text/html");
       doc.querySelectorAll("script,style,noscript,svg,nav,footer").forEach(function(n){n.remove()});
-      pageTitle=(doc.querySelector("h1")||doc.querySelector("title")||{}).textContent||"";
+      var tt=((doc.querySelector("title")||{}).textContent||"").split(/\s[–|\-—]\s/);
+      if(tt.length>1){if(!$("inroaster").value)$("inroaster").value=tt[tt.length-1].trim();$("inname").value=tt[0].trim()}
       $("pasted").value=(doc.body.innerText||doc.body.textContent||"").replace(/\n{3,}/g,"\n\n").trim();
       btn.textContent="Loaded";
     }).catch(function(){
@@ -226,15 +239,15 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
 
   /* ---------- rules-based parser ---------- */
   var LABELS={
-    origin:"country|origin|country of origin",
-    region:"region|area|state|department|growing region",
-    producer:"producer|farm|farmer|estate|cooperative|co-op|washing station|wash station|mill",
-    process:"process(?:ing)?|processing method",
+    origin:"country of origin|country|origin",
+    region:"growing region|region|area|department",
+    producer:"producer|farmer|farm|estate|cooperative|co-op|washing station|wash station|mill",
+    process:"process method|processing method|processing|process",
     variety:"varieties|variety|varietal|cultivar",
-    altitude:"altitude|elevation|masl|growing altitude",
-    roast_level:"roast level|roast profile|roast",
-    roast_date:"roast date|roasted on|roasted",
-    flavor_notes:"tasting notes|flavou?r notes|flavou?rs|flavou?r profile|cup notes|notes|taste|cupping notes"
+    altitude:"growing altitude|altitude|elevation",
+    roast_level:"roast level|roast profile",
+    roast_date:"roast date|roasted on",
+    flavor_notes:"tasting notes|flavou?r notes|flavou?r profile|cup notes|cupping notes|flavou?rs"
   };
   function field(lines,pat){
     var inline=new RegExp("^(?:"+pat+")\\s*[:\\-–—|]\\s*(.+)$","i"),alone=new RegExp("^(?:"+pat+")\\s*:?$","i");
@@ -243,34 +256,45 @@ textarea{font:inherit;width:100%;min-height:110px;resize:vertical;border:1px sol
       if(alone.test(lines[i])&&lines[i+1]&&lines[i+1].length<140)return lines[i+1].trim()}
     return ""}
   function num(s){return s?parseFloat(s):null}
+  var SPECIFIC=/\b(aeropress|v60|chemex|french press|espresso|moka(?: pot)?|kalita(?: wave)?|origami|clever(?: dripper)?|cold brew|siphon|pour[- ]over|batch brew)\b/i;
+  function parseRecipe(text,heading){
+    var rec={},m;
+    m=(heading+"\n"+text).match(SPECIFIC)||text.match(/\b(filter|drip)\b/i);rec.method=m?m[1]:"";
+    m=text.match(/(?:coffee|dose|beans?)\s*[:\-–]?\s*(\d+(?:\.\d+)?)\s*g\b/i)||text.match(/(\d+(?:\.\d+)?)\s*(?:g|grams?)\s*(?:of\s*)?(?:ground\s*)?(?:coffee|beans?)\b/i);
+    rec.dose_g=m?num(m[1]):null;
+    m=text.match(/water\s*[:\-–]?\s*(\d+(?:\.\d+)?)\s*(?:g|ml|grams?)\b/i)||text.match(/(\d+(?:\.\d+)?)\s*(?:g|ml|grams?)\s*(?:of\s*)?(?:hot\s*)?water/i)||text.match(/yield\s*[:\-–]?\s*(\d+(?:\.\d+)?)\s*g\b/i);
+    rec.water_g=m?num(m[1]):null;
+    m=text.match(/\b1\s*[:/]\s*(\d{1,2}(?:\.\d+)?)\b/);
+    if(m&&rec.dose_g&&!rec.water_g)rec.water_g=Math.round(rec.dose_g*parseFloat(m[1]));
+    rec.temp_c=null;
+    if(m=text.match(/(\d{2,3})\s*°\s*C\b/i))rec.temp_c=num(m[1]);
+    else if(m=text.match(/(\d{3})\s*°\s*F\b/i))rec.temp_c=Math.round((parseFloat(m[1])-32)*5/9);
+    else if(m=text.match(/(\d{2,3})\s*degrees?\s*C\b/i))rec.temp_c=num(m[1]);
+    var best="",bs=-1,re=/\b(\d{1,2}):(\d{2})\b/g;
+    while((m=re.exec(text))){var sec=+m[1]*60+ +m[2];if(sec>bs){bs=sec;best=m[0]}}
+    rec.time=best;
+    m=text.match(/grind(?:\s*size|\s*setting)?[\s:–-]*(\d{2,4}\s*(?:µm|μm|um|microns?)|[A-Za-z][^\n]{1,30})/i);
+    rec.grind=m?m[1].trim():"";
+    return rec}
   function parse(text){
     var lines=text.split(/\r?\n/).map(function(s){return s.replace(/\s+/g," ").trim()}).filter(Boolean);
-    var d={roaster:"",name:(pageTitle||lines[0]||"").slice(0,120),recipe:{}};
+    var d={roaster:"",name:"",recipes:[],ri:0};
     Object.keys(LABELS).forEach(function(k){d[k]=field(lines,LABELS[k])});
-    var all=lines.join("\n"),rec=d.recipe,m;
-    var methods=/\b(aeropress|v60|chemex|french press|espresso|moka(?: pot)?|kalita(?: wave)?|origami|clever(?: dripper)?|cold brew|pour[- ]over|batch brew|siphon|filter|drip)\b/i;
-    m=all.match(methods);rec.method=m?m[1]:"";
-    m=all.match(/(\d+(?:\.\d+)?)\s*(?:g|grams?)\s*(?:of\s*)?(?:ground\s*)?(?:coffee|beans?|dose)/i)||all.match(/(?:coffee|dose|beans?)\s*[:\-–]?\s*(\d+(?:\.\d+)?)\s*(?:g|grams?)\b/i);
-    rec.dose_g=m?num(m[1]):null;
-    m=all.match(/(\d+(?:\.\d+)?)\s*(?:g|ml|grams?)\s*(?:of\s*)?(?:hot\s*)?water/i)||all.match(/water\s*[:\-–]?\s*(\d+(?:\.\d+)?)\s*(?:g|ml|grams?)\b/i);
-    rec.water_g=m?num(m[1]):null;
-    m=all.match(/\b1\s*[:/]\s*(\d{1,2}(?:\.\d+)?)\b/);
-    if(m&&rec.dose_g&&!rec.water_g)rec.water_g=Math.round(rec.dose_g*parseFloat(m[1]));
-    m=all.match(/(\d{2,3})\s*°\s*C\b/i)||all.match(/(\d{2,3})\s*(?:degrees?\s*)?C\b/);
-    if(m)rec.temp_c=num(m[1]);
-    else{m=all.match(/(\d{3})\s*°\s*F\b/i);rec.temp_c=m?Math.round((parseFloat(m[1])-32)*5/9):null}
-    m=all.match(/(?:time|brew|total|extraction)[^\n\d]{0,20}(\d{1,2}:\d{2})/i)||all.match(/\b(\d{1,2}:\d{2})\b/);
-    rec.time=m?m[1]:"";
-    m=all.match(/grind(?:\s*size|\s*setting)?\s*[:\-–]\s*([^\n]{2,40})/i)||all.match(/\b((?:extra[- ])?(?:fine|medium[- ]fine|medium[- ]coarse|medium|coarse))\s+grind\b/i);
-    rec.grind=m?m[1].trim():"";
+    var idx=[];lines.forEach(function(l,i){if(/brew(?:ing)? guide/i.test(l)&&l.length<90)idx.push(i)});
+    idx.forEach(function(at,k){
+      var body=lines.slice(at+1,idx[k+1]).join("\n"),r=parseRecipe(body,lines[at]);
+      if(r.dose_g||r.water_g)d.recipes.push({label:lines[at].slice(0,44),rec:r})});
+    if(!d.recipes.length){var r0=parseRecipe(lines.join("\n"),"");d.recipes.push({label:"Recipe",rec:r0})}
+    d.recipe=d.recipes[0].rec;
     return d}
   $("go").onclick=function(){
     $("exerr").hidden=true;
     var t=$("pasted").value.trim();
     if(!t){$("exerr").textContent="Paste the page text first.";$("exerr").hidden=false;return}
-    var d=parse(t.slice(0,60000));showCard(d,false);
+    var d=parse(t.slice(0,80000));
+    d.name=$("inname").value.trim();d.roaster=$("inroaster").value.trim();
+    showCard(d,false);
     var found=FIELDS.filter(function(f){return d[f[0]]}).length+RECIPE.filter(function(f){return d.recipe[f[0]]}).length;
-    $("status").textContent=found?"":"";
     if(!found){$("exerr").textContent="Nothing matched. The page may not label its details. Try pasting just the product description.";$("exerr").hidden=false}
     $("card").scrollIntoView({behavior:"smooth",block:"start"})};
 
